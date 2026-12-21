@@ -42,6 +42,7 @@ jobs:
                   python3 - <<'PY'
                   import base64
                   import os
+                  import subprocess
                   from pathlib import Path
 
                   secretNames = (
@@ -59,10 +60,33 @@ jobs:
                   keyFile.write_bytes(keyData)
                   keyFile.chmod(0o600)
 
+                  try:
+                      keyList = subprocess.run(
+                          ['keytool', '-list', '-v', '-storetype', 'PKCS12', '-keystore', str(keyFile),
+                           '-storepass:env', 'CALENDAR_KEYSTORE_PASSWORD'],
+                          check=True, capture_output=True, text=True,
+                      ).stdout
+                  except subprocess.CalledProcessError:
+                      raise SystemExit('Cannot read the PKCS12 keystore with the supplied password.') from None
+
+                  privateAliases = []
+                  currentAlias = None
+                  for line in keyList.splitlines():
+                      if line.startswith('Alias name: '):
+                          currentAlias = line.removeprefix('Alias name: ')
+                      elif line.startswith('Entry type: PrivateKeyEntry') and currentAlias:
+                          privateAliases.append(currentAlias)
+
+                  selectedAlias = os.environ['CALENDAR_KEY_ALIAS']
+                  if selectedAlias not in privateAliases:
+                      if len(privateAliases) != 1:
+                          raise SystemExit('Signing alias does not match a unique private key in the keystore.')
+                      selectedAlias = privateAliases[0]
+
                   properties = {
                       'storeFile': str(keyFile),
                       'storePassword': os.environ['CALENDAR_KEYSTORE_PASSWORD'],
-                      'keyAlias': os.environ['CALENDAR_KEY_ALIAS'],
+                      'keyAlias': selectedAlias,
                       'keyPassword': os.environ['CALENDAR_KEY_PASSWORD'],
                   }
                   propertyLines = []
