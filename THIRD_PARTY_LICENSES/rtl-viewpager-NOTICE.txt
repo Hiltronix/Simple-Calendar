@@ -1,0 +1,5 @@
+Duolingo RTL ViewPager
+Source: https://github.com/duolingo/rtl-viewpager/tree/940f12724f
+Files: RtlViewPager.java and DelegatingPagerAdapter.java
+Copyright 2016-2020 Duolingo
+License: Apache License 2.0 (see rtl-viewpager-LICENSE)

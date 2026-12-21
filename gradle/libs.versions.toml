@@ -6,6 +6,7 @@ ksp = "1.9.10-1.0.13"
 #Androidx
 multidex = "2.0.1"
 print = "1.0.0"
+viewpager = "1.0.0"
 constraintlayout = "2.1.4"
 swiperefreshlayout = "1.1.0"
 #Room
@@ -30,6 +31,7 @@ app-version-versionName = "6.23.1-hiltronix.1"
 androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version.ref = "constraintlayout" }
 androidx-multidex = { module = "androidx.multidex:multidex", version.ref = "multidex" }
 androidx-print = { module = "androidx.print:print", version.ref = "print" }
+androidx-viewpager = { module = "androidx.viewpager:viewpager", version.ref = "viewpager" }
 androidx-swiperefreshlayout = { module = "androidx.swiperefreshlayout:swiperefreshlayout", version.ref = "swiperefreshlayout" }
 #Room
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
