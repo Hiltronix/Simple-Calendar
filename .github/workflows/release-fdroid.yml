@@ -1,0 +1,130 @@
+name: Signed F-Droid release
+
+on:
+    push:
+        branches:
+            - fix/2026-canadian-timezones
+        paths:
+            - .github/workflows/release-fdroid.yml
+
+permissions:
+    contents: write
+
+jobs:
+    release:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-java@v4
+              with:
+                  distribution: temurin
+                  java-version: '17'
+            - uses: android-actions/setup-android@v4
+            - run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
+
+            - name: Check release tag is unused
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+              run: |
+                  if gh api "repos/$GH_REPO/git/ref/tags/v6.23.1-hiltronix.2" >/dev/null 2>&1; then
+                      echo 'Release tag already exists.' >&2
+                      exit 1
+                  fi
+
+            - name: Prepare signing files
+              env:
+                  CALENDAR_KEYSTORE_BASE64: ${{ secrets.CALENDAR_KEYSTORE_BASE64 }}
+                  CALENDAR_KEYSTORE_PASSWORD: ${{ secrets.CALENDAR_KEYSTORE_PASSWORD }}
+                  CALENDAR_KEY_ALIAS: ${{ secrets.CALENDAR_KEY_ALIAS }}
+                  CALENDAR_KEY_PASSWORD: ${{ secrets.CALENDAR_KEY_PASSWORD }}
+              run: |
+                  python3 - <<'PY'
+                  import base64
+                  import os
+                  from pathlib import Path
+
+                  secretNames = (
+                      'CALENDAR_KEYSTORE_BASE64',
+                      'CALENDAR_KEYSTORE_PASSWORD',
+                      'CALENDAR_KEY_ALIAS',
+                      'CALENDAR_KEY_PASSWORD',
+                  )
+                  if any(not os.environ.get(secretName) for secretName in secretNames):
+                      raise SystemExit('Release signing secrets are incomplete.')
+
+                  keyData = base64.b64decode(''.join(os.environ['CALENDAR_KEYSTORE_BASE64'].split()), validate=True)
+                  keyFile = Path(os.environ['RUNNER_TEMP']) / 'calendar-release.p12'
+                  keyFile.write_bytes(keyData)
+                  keyFile.chmod(0o600)
+
+                  properties = {
+                      'storeFile': str(keyFile),
+                      'storePassword': os.environ['CALENDAR_KEYSTORE_PASSWORD'],
+                      'keyAlias': os.environ['CALENDAR_KEY_ALIAS'],
+                      'keyPassword': os.environ['CALENDAR_KEY_PASSWORD'],
+                  }
+                  propertyLines = []
+                  for key, value in properties.items():
+                      escapedValue = value.encode('unicode_escape').decode('ascii')
+                      for character in '=:# !':
+                          escapedValue = escapedValue.replace(character, '\\' + character)
+                      propertyLines.append(f'{key}={escapedValue}')
+                  propertyFile = Path('keystore.properties')
+                  propertyFile.write_text('\n'.join(propertyLines) + '\n', encoding='ascii')
+                  propertyFile.chmod(0o600)
+                  PY
+
+            - name: Test and build signed release
+              run: ./gradlew :app:testFdroidReleaseUnitTest :app:assembleFdroidRelease --no-daemon
+
+            - name: Verify APK
+              run: |
+                  shopt -s nullglob
+                  apkFiles=(app/build/outputs/apk/fdroid/release/*.apk)
+                  if (( ${#apkFiles[@]} != 1 )); then
+                      echo 'Expected exactly one release APK.' >&2
+                      exit 1
+                  fi
+                  apk="${apkFiles[0]}"
+                  "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --verbose --print-certs "$apk"
+                  badging="$("$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "$apk")"
+                  if [[ "$badging" != *"package: name='com.simplemobiletools.calendar.pro' versionCode='242' versionName='6.23.1-hiltronix.2'"* ]]; then
+                      echo 'Unexpected APK package or version.' >&2
+                      exit 1
+                  fi
+                  permissions="$("$ANDROID_HOME/build-tools/34.0.0/aapt" dump permissions "$apk")"
+                  if [[ "$permissions" == *'android.permission.INTERNET'* ]]; then
+                      echo 'Unexpected INTERNET permission.' >&2
+                      exit 1
+                  fi
+
+            - name: Remove signing files
+              if: always()
+              run: rm -f keystore.properties "$RUNNER_TEMP/calendar-release.p12"
+
+            - name: Publish GitHub release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+              run: |
+                  shopt -s nullglob
+                  apkFiles=(app/build/outputs/apk/fdroid/release/*.apk)
+                  if (( ${#apkFiles[@]} != 1 )); then
+                      exit 1
+                  fi
+                  cat > "$RUNNER_TEMP/calendar-release-notes.md" <<'EOF'
+                  Privacy-focused Simple Calendar fork based on 6.23.1.
+
+                  - Updated Joda-Time time-zone data and the Winnipeg time-zone label.
+                  - Fixed reminders, CalDAV cache cleanup, and named-zone ICS imports.
+                  - Disabled Android cloud backup and narrowed FileProvider sharing.
+                  - Bounded ICS imports and updated compatible AndroidX libraries.
+
+                  This APK uses the original package ID and Hiltronix signing key. If your installed F-Droid copy uses a different signing certificate, Android cannot update it in place. Export any unsynced local events before uninstalling the old copy; CalDAV events should be resynced through DAVx5 after installation.
+                  EOF
+                  gh release create v6.23.1-hiltronix.2 \
+                      "${apkFiles[0]}#Simple-Calendar-6.23.1-hiltronix.2.apk" \
+                      --target "$GITHUB_SHA" \
+                      --title 'Simple Calendar 6.23.1-hiltronix.2' \
+                      --notes-file "$RUNNER_TEMP/calendar-release-notes.md"
