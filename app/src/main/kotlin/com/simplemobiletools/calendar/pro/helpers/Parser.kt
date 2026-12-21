@@ -97,10 +97,10 @@ class Parser {
         return newRepeatRule
     }
 
-    fun parseDateTimeValue(value: String): Long {
+    fun parseDateTimeValue(value: String, timeZone: DateTimeZone = DateTimeZone.getDefault()): Long {
         val edited = value.replace("T", "").replace("Z", "").replace("-", "")
         return if (edited.length == 14) {
-            parseLongFormat(edited, value.endsWith("Z"))
+            parseLongFormat(edited, if (value.endsWith("Z")) DateTimeZone.UTC else timeZone)
         } else {
             val dateTimeFormat = DateTimeFormat.forPattern("yyyyMMdd").withZoneUTC()
             val dateTime = dateTimeFormat.parseDateTime(edited)
@@ -108,10 +108,16 @@ class Parser {
         }
     }
 
-    private fun parseLongFormat(digitString: String, useUTC: Boolean): Long {
-        val dateTimeFormat = DateTimeFormat.forPattern("yyyyMMddHHmmss")
-        val dateTimeZone = if (useUTC) DateTimeZone.UTC else DateTimeZone.getDefault()
-        return dateTimeFormat.parseDateTime(digitString).withZoneRetainFields(dateTimeZone).seconds()
+    fun parseIcsTimeZone(fullString: String): DateTimeZone {
+        val parameters = fullString.substringBefore(':').split(';')
+        val timeZoneId = parameters.firstOrNull { it.startsWith("TZID=", ignoreCase = true) }
+            ?.substringAfter('=')?.removeSurrounding("\"")
+        return if (timeZoneId.isNullOrEmpty()) DateTimeZone.getDefault() else DateTimeZone.forID(timeZoneId)
+    }
+
+    private fun parseLongFormat(digitString: String, timeZone: DateTimeZone): Long {
+        val dateTimeFormat = DateTimeFormat.forPattern("yyyyMMddHHmmss").withZone(timeZone)
+        return dateTimeFormat.parseDateTime(digitString).seconds()
     }
 
     // from Daily, 5x... to RRULE:FREQ=DAILY;COUNT=5

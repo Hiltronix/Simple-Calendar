@@ -15,6 +15,7 @@ const val SCHEDULE_CALDAV_REQUEST_CODE = 10000
 const val AUTOMATIC_BACKUP_REQUEST_CODE = 10001
 const val FETCH_INTERVAL = 3 * MONTH_SECONDS
 const val MAX_SEARCH_YEAR = 2051218800L  // 2035, limit search results for events repeating indefinitely
+const val MAX_ICS_IMPORT_BYTES = 20L * 1024L * 1024L
 
 // endless scrolling updating
 const val MIN_EVENTS_TRESHOLD = 30

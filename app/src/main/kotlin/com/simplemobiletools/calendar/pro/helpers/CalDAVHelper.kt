@@ -190,7 +190,7 @@ class CalDAVHelper(val context: Context) {
         )
 
         val selection = "${Events.CALENDAR_ID} = $calendarId"
-        context.queryCursorInlined(uri, projection, selection, showErrors = showToasts) { cursor ->
+        val fetchedSuccessfully = context.queryCursorInlined(uri, projection, selection, showErrors = showToasts) { cursor ->
             val deleted = cursor.getIntValue(Events.DELETED)
             if (deleted == 1) {
                 return@queryCursorInlined
@@ -329,6 +329,10 @@ class CalDAVHelper(val context: Context) {
                     eventsHelper.insertEvent(event, addToCalDAV = false, showToasts = false, enableEventType = false)
                 }
             }
+        }
+
+        if (!fetchedSuccessfully) {
+            return
         }
 
         val eventIdsToDelete = ArrayList<Long>()

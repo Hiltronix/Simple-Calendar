@@ -15,6 +15,7 @@ import com.simplemobiletools.commons.helpers.ensureBackgroundThread
 import com.simplemobiletools.commons.models.RadioItem
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.util.TreeSet
 
 fun BaseSimpleActivity.shareEvents(ids: List<Long>) {
@@ -92,19 +93,36 @@ fun SimpleActivity.tryImportEventsFromFile(uri: Uri, callback: (Boolean) -> Unit
     when (uri.scheme) {
         "file" -> showImportEventsDialog(uri.path!!, callback)
         "content" -> {
-            val tempFile = getTempFile()
-            if (tempFile == null) {
-                toast(com.simplemobiletools.commons.R.string.unknown_error_occurred)
-                return
-            }
-
-            try {
-                val inputStream = contentResolver.openInputStream(uri)
-                val out = FileOutputStream(tempFile)
-                inputStream!!.copyTo(out)
-                showImportEventsDialog(tempFile.absolutePath, callback)
-            } catch (e: Exception) {
-                showErrorToast(e)
+            ensureBackgroundThread {
+                val tempFile = getTempFile() ?: return@ensureBackgroundThread
+                try {
+                    val inputStream = contentResolver.openInputStream(uri) ?: throw IOException("Cannot open calendar file")
+                    inputStream.use { input ->
+                        FileOutputStream(tempFile).use { output ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            var copiedBytes = 0L
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count == -1) {
+                                    break
+                                }
+                                copiedBytes += count
+                                if (copiedBytes > MAX_ICS_IMPORT_BYTES) {
+                                    throw IOException("Calendar file exceeds 20 MB")
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    runOnUiThread {
+                        if (!isDestroyed && !isFinishing) {
+                            showImportEventsDialog(tempFile.absolutePath, callback)
+                        }
+                    }
+                } catch (e: Exception) {
+                    tempFile.delete()
+                    runOnUiThread { showErrorToast(e) }
+                }
             }
         }
 

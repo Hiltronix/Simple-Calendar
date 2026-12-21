@@ -881,10 +881,10 @@ inline fun Context.queryCursorInlined(
     sortOrder: String? = null,
     showErrors: Boolean = false,
     callback: (cursor: Cursor) -> Unit
-) {
+): Boolean {
     try {
-        val cursor = contentResolver.query(uri, projection, selection, selectionArgs, sortOrder)
-        cursor?.use {
+        val cursor = contentResolver.query(uri, projection, selection, selectionArgs, sortOrder) ?: return false
+        cursor.use {
             if (cursor.moveToFirst()) {
                 do {
                     callback(cursor)
@@ -895,7 +895,9 @@ inline fun Context.queryCursorInlined(
         if (showErrors) {
             showErrorToast(e)
         }
+        return false
     }
+    return true
 }
 
 fun Context.addImportIdsToTasks(callback: () -> Unit) {

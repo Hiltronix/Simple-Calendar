@@ -17,6 +17,7 @@ import com.simplemobiletools.commons.extensions.showErrorToast
 import com.simplemobiletools.commons.helpers.HOUR_SECONDS
 import org.joda.time.DateTimeZone
 import java.io.File
+import java.io.IOException
 import kotlin.math.min
 
 class IcsImporter(val activity: SimpleActivity) {
@@ -43,6 +44,7 @@ class IcsImporter(val activity: SimpleActivity) {
     private var curLastModified = 0L
     private var curCategoryColor = -2
     private var curAvailability = Events.AVAILABILITY_BUSY
+    private var curTimeZone = DateTimeZone.getDefault().id
     private var isNotificationDescription = false
     private var isProperReminderAction = false
     private var isSequence = false
@@ -71,7 +73,11 @@ class IcsImporter(val activity: SimpleActivity) {
             var line = ""
 
             val inputStream = if (path.contains("/")) {
-                File(path).inputStream()
+                val file = File(path)
+                if (file.length() > MAX_ICS_IMPORT_BYTES) {
+                    throw IOException("Calendar file exceeds 20 MB")
+                }
+                file.inputStream()
             } else {
                 activity.assets.open(path)
             }
@@ -99,7 +105,7 @@ class IcsImporter(val activity: SimpleActivity) {
                         curType = TYPE_TASK
                     } else if (line.startsWith(DTSTART)) {
                         if (isParsingEvent || isParsingTask) {
-                            curStart = getTimestamp(line.substring(DTSTART.length))
+                            curStart = getTimestamp(line.substring(DTSTART.length), setEventTimeZone = true)
 
                             if (curRrule != "") {
                                 parseRepeatRule()
@@ -251,7 +257,7 @@ class IcsImporter(val activity: SimpleActivity) {
                             curRepeatExceptions,
                             emptyList(),
                             curImportId,
-                            DateTimeZone.getDefault().id,
+                            curTimeZone,
                             curFlags,
                             curEventTypeId,
                             0,
@@ -335,8 +341,12 @@ class IcsImporter(val activity: SimpleActivity) {
         }
     }
 
-    private fun getTimestamp(fullString: String): Long {
+    private fun getTimestamp(fullString: String, setEventTimeZone: Boolean = false): Long {
         return try {
+            val timeZone = Parser().parseIcsTimeZone(fullString)
+            if (setEventTimeZone) {
+                curTimeZone = if (fullString.trimEnd().endsWith('Z')) DateTimeZone.UTC.id else timeZone.id
+            }
             when {
                 fullString.startsWith(';') -> {
                     val value = fullString.substring(fullString.lastIndexOf(':') + 1).replace(" ", "")
@@ -346,11 +356,11 @@ class IcsImporter(val activity: SimpleActivity) {
                         curFlags = curFlags or FLAG_ALL_DAY
                     }
 
-                    Parser().parseDateTimeValue(value)
+                    Parser().parseDateTimeValue(value, timeZone)
                 }
 
-                fullString.startsWith(":") -> Parser().parseDateTimeValue(fullString.substring(1).trim())
-                else -> Parser().parseDateTimeValue(fullString)
+                fullString.startsWith(":") -> Parser().parseDateTimeValue(fullString.substring(1).trim(), timeZone)
+                else -> Parser().parseDateTimeValue(fullString, timeZone)
             }
         } catch (e: Exception) {
             activity.showErrorToast(e)
@@ -423,6 +433,7 @@ class IcsImporter(val activity: SimpleActivity) {
         curEventTypeId = REGULAR_EVENT_TYPE_ID
         curLastModified = 0L
         curCategoryColor = -2
+        curTimeZone = DateTimeZone.getDefault().id
         isNotificationDescription = false
         isProperReminderAction = false
         isSequence = false
