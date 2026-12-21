@@ -50,8 +50,9 @@ jobs:
                       'CALENDAR_KEY_ALIAS',
                       'CALENDAR_KEY_PASSWORD',
                   )
-                  if any(not os.environ.get(secretName) for secretName in secretNames):
-                      raise SystemExit('Release signing secrets are incomplete.')
+                  missingNames = [secretName for secretName in secretNames if not os.environ.get(secretName)]
+                  if missingNames:
+                      raise SystemExit('Missing release signing secrets: ' + ', '.join(missingNames))
 
                   keyData = base64.b64decode(''.join(os.environ['CALENDAR_KEYSTORE_BASE64'].split()), validate=True)
                   keyFile = Path(os.environ['RUNNER_TEMP']) / 'calendar-release.p12'
