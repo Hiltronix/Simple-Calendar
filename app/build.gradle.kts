@@ -103,6 +103,7 @@ dependencies {
     implementation(libs.androidx.viewpager)
     implementation(project(":rtl-viewpager"))
     implementation(libs.joda.time)
+    testImplementation(libs.junit)
     implementation(libs.androidx.multidex)
     implementation(libs.androidx.constraintlayout)
     implementation(libs.androidx.swiperefreshlayout)

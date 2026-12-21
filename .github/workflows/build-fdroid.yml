@@ -20,7 +20,7 @@ jobs:
                   java-version: '17'
             - uses: android-actions/setup-android@v4
             - run: sdkmanager "platforms;android-34" "build-tools;34.0.0"
-            - run: ./gradlew :app:assembleFdroidDebug --no-daemon
+            - run: ./gradlew :app:testFdroidDebugUnitTest :app:assembleFdroidDebug --no-daemon
             - uses: actions/upload-artifact@v4
               with:
                   name: simple-calendar-fdroid-debug
