@@ -41,7 +41,7 @@ fun BaseSimpleActivity.shareEvents(ids: List<Long>) {
     }
 }
 
-fun BaseSimpleActivity.getTempFile(): File? {
+fun BaseSimpleActivity.getTempFile(name: String = "events.ics"): File? {
     val folder = File(cacheDir, "events")
     if (!folder.exists()) {
         if (!folder.mkdir()) {
@@ -50,7 +50,7 @@ fun BaseSimpleActivity.getTempFile(): File? {
         }
     }
 
-    return File(folder, "events.ics")
+    return File(folder, name)
 }
 
 fun Activity.showEventRepeatIntervalDialog(curSeconds: Int, callback: (minutes: Int) -> Unit) {
@@ -93,8 +93,8 @@ fun SimpleActivity.tryImportEventsFromFile(uri: Uri, callback: (Boolean) -> Unit
     when (uri.scheme) {
         "file" -> showImportEventsDialog(uri.path!!, callback)
         "content" -> {
+            val tempFile = getTempFile("import.ics") ?: return
             ensureBackgroundThread {
-                val tempFile = getTempFile() ?: return@ensureBackgroundThread
                 try {
                     val inputStream = contentResolver.openInputStream(uri) ?: throw IOException("Cannot open calendar file")
                     inputStream.use { input ->
@@ -116,7 +116,10 @@ fun SimpleActivity.tryImportEventsFromFile(uri: Uri, callback: (Boolean) -> Unit
                     }
                     runOnUiThread {
                         if (!isDestroyed && !isFinishing) {
-                            showImportEventsDialog(tempFile.absolutePath, callback)
+                            showImportEventsDialog(tempFile.absolutePath) { refreshView ->
+                                tempFile.delete()
+                                callback(refreshView)
+                            }
                         }
                     }
                 } catch (e: Exception) {
