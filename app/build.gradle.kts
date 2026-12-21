@@ -101,6 +101,7 @@ dependencies {
         exclude(group = "com.github.duolingo", module = "rtl-viewpager")
     }
     implementation(libs.androidx.viewpager)
+    implementation(project(":rtl-viewpager"))
     implementation(libs.joda.time)
     implementation(libs.androidx.multidex)
     implementation(libs.androidx.constraintlayout)
